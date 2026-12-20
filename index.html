@@ -91,7 +91,7 @@ label{display:block;font-size:12.5px;color:var(--mut);font-weight:600;margin:10p
 <body>
 <header>
   <div class="logo">FIN.<small>TOGETHER FINANCE</small></div>
-  <button class="hbtn" onclick="openSettings()" aria-label="Settings">⚙️</button>
+  <div style="display:flex;align-items:center;gap:10px"><span id="syncst" class="mini" onclick="doSync()"></span><button class="hbtn" onclick="openSettings()" aria-label="Settings">⚙️</button></div>
 </header>
 <main id="main"></main>
 <nav id="nav"></nav>
@@ -118,10 +118,10 @@ function shiftMonth(m,d){var p=m.split("-");var dt=new Date(+p[0],+p[1]-1+d,1);r
 function fmtDate(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}
 
 /* ---------- data ---------- */
-function fresh(){return{partners:["Partner 1","Partner 2"],wallets:[{id:"w1",name:"Cash",type:"Cash",opening:0},{id:"w2",name:"Bank account",type:"Bank",opening:0}],tx:[],budget:{total:0,cats:{}},goals:[],loans:[],pin:""}}
+function fresh(){return{partners:["Partner 1","Partner 2"],wallets:[{id:"w1",name:"Cash",type:"Cash",opening:0},{id:"w2",name:"Bank account",type:"Bank",opening:0}],tx:[],budget:{total:0,cats:{}},goals:[],loans:[],pin:"",_m:{},_del:{}}}
 var S=load();
 function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&d.wallets){var f=fresh();for(var k in f)if(d[k]==null)d[k]=f[k];return d}}catch(e){}return fresh()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save - phone storage full?")}}
+function save(noSync){touch();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save - phone storage full?")}if(!noSync)schedSync()}
 var tab="home",month=todayStr().slice(0,7),filt="all",q="";
 
 function walletBal(w){var b=+w.opening||0;S.tx.forEach(function(t){
@@ -333,6 +333,7 @@ function saveContrib(id,type){var a=parseFloat(document.getElementById("c_amt").
 function openSettings(){
   var h='<h2>Settings</h2><label>Partner 1 name</label><input class="f" id="s_p1" value="'+esc(S.partners[0])+'"><label>Partner 2 name</label><input class="f" id="s_p2" value="'+esc(S.partners[1])+'"><button class="btn" onclick="saveNames()">Save names</button>';
   h+='<div class="card" style="margin-top:16px"><h3>App lock</h3><p class="sub">'+(S.pin?"PIN lock is ON.":"Ask for a 4-digit PIN when the app opens.")+'</p><div class="two"><input class="f" id="s_pin" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn sm" onclick="setPin()">'+(S.pin?"Change":"Set PIN")+'</button></div>'+(S.pin?'<button class="btn sm sec" style="margin-top:10px" onclick="S.pin=\'\';save();openSettings();toast(\'PIN removed\')">Remove PIN</button>':'')+'</div>';
+  h+=syncCard();
   h+='<div class="card"><h3>Backup</h3><p class="sub">Your data lives on this phone only. Take a backup regularly, and use it to move to a new phone or to share with your partner.</p><button class="btn sm" onclick="exportJSON()">⬇️ Download backup</button> <button class="btn sm sec" onclick="document.getElementById(\'imp\').click()">⬆️ Restore backup</button><input id="imp" type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this)"></div>';
   h+='<button class="btn del" onclick="resetAll()">Erase all data</button><p class="mini" style="text-align:center;margin-top:14px">FIN · Together Finance · INR ₹</p>';
   sheet(h)}
@@ -341,12 +342,98 @@ function saveNames(){var a=document.getElementById("s_p1").value.trim(),b=docume
 function setPin(){var p=document.getElementById("s_pin").value;if(!/^\d{4}$/.test(p)){toast("PIN must be 4 digits");return}S.pin=p;save();closeSheet();toast("PIN set")}
 function download(name,text,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
 function exportJSON(){download("fin-backup-"+todayStr()+".json",JSON.stringify(S,null,1),"application/json")}
-function importJSON(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d.wallets||!d.tx)throw 0;if(!confirm("Replace current data with this backup?"))return;S=d;var fr=fresh();for(var k in fr)if(S[k]==null)S[k]=fr[k];save();closeSheet();render();toast("Backup restored")}catch(e){alert("This file is not a valid FIN backup.")}};r.readAsText(f)}
+function importJSON(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d.wallets||!d.tx)throw 0;if(!confirm("Replace current data with this backup?"))return;S=d;var fr=fresh();for(var k in fr)if(S[k]==null)S[k]=fr[k];S._m={};S._del={};save();closeSheet();render();toast("Backup restored")}catch(e){alert("This file is not a valid FIN backup.")}};r.readAsText(f)}
 function exportCSV(){var rows=[["Date","Type","Category","Description","Amount","Wallet","To wallet","Person","Note"]];
   monthTx(month).sort(function(a,b){return a.date.localeCompare(b.date)}).forEach(function(t){rows.push([t.date,t.kind,t.category,t.title,t.amount,wname(t.wallet),t.to?wname(t.to):"",t.by||"",t.note||""])});
   var csv=rows.map(function(r){return r.map(function(c){c=String(c==null?"":c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(",")}).join("\n");
   download("fin-"+month+".csv","\ufeff"+csv,"text/csv")}
-function resetAll(){if(!confirm("Erase ALL data on this phone? This cannot be undone."))return;if(!confirm("Are you sure? Download a backup first if unsure."))return;localStorage.removeItem(KEY);S=fresh();closeSheet();tab="home";render()}
+function resetAll(){if(!confirm("Erase ALL data on this phone? This cannot be undone."))return;if(!confirm("Are you sure? Download a backup first if unsure."))return;localStorage.removeItem(KEY);setscfg(null);setStatus("off");S=fresh();closeSheet();tab="home";render()}
+
+
+/* ---------- cloud sync (Supabase) ---------- */
+/* === PUT YOUR SUPABASE DETAILS HERE (both are safe to be public) === */
+var SUPA_URL="https://sgsatbiscchryuwfneof.supabase.co";   /* e.g. https://abcdxyz.supabase.co */
+var SUPA_KEY="sb_publishable_qrIL-i8VqOknhbvWm4Zkfg_iYqyhN8G";   /* anon / publishable key */
+/* ================================================================== */
+var sync={busy:false,t:null,err:""};
+function userEmail(u){return String(u).trim().toLowerCase().replace(/[^a-z0-9._-]/g,"")+"@fin-app.com"}
+function doLogin(user,pass){
+  return fetch(SUPA_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SUPA_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:userEmail(user),password:pass})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error("Wrong username or password");return j})})
+  .then(function(j){setscfg({url:SUPA_URL,key:SUPA_KEY,email:userEmail(user),user:user.trim(),access:j.access_token,refresh:j.refresh_token})})}
+function loginScreen(){
+  var d=document.createElement("div");d.className="lock";d.id="loginscr";
+  var st='style="font-size:18px;width:240px;padding:12px;border-radius:14px;border:0;text-align:center"';
+  d.innerHTML='<div style="font-family:Georgia,serif;font-size:44px;font-weight:700">FIN.</div><div>Login to sync both phones</div><input id="lg_u" placeholder="Username" autocapitalize="none" autocomplete="username" '+st+'><input id="lg_p" type="password" placeholder="Password" autocomplete="current-password" '+st+'><button id="lg_b" style="background:#fff;color:#2f5d4a;font-weight:700;padding:12px 40px;border-radius:14px">Login</button><div id="lg_e" style="height:18px;font-size:13px"></div><button id="lg_s" style="color:#fff;opacity:.75;font-size:13px;text-decoration:underline">Use without sync</button>';
+  document.body.appendChild(d);
+  document.getElementById("lg_s").onclick=function(){d.remove()};
+  document.getElementById("lg_b").onclick=function(){
+    var u=document.getElementById("lg_u").value,p=document.getElementById("lg_p").value,e=document.getElementById("lg_e");
+    if(!u.trim()||!p){e.textContent="Enter username and password";return}
+    e.textContent="Logging in…";
+    doLogin(u,p).then(function(){d.remove();toast("Logged in");return doSync()}).catch(function(x){e.textContent=(x.message&&x.message.indexOf("Wrong")===0)?x.message:"Could not connect. Check internet."})}}
+function cfgData(){return{partners:S.partners,budget:S.budget}}
+function recs(){var o=[];S.tx.forEach(function(t){o.push(["tx",t.id,t])});S.wallets.forEach(function(w){o.push(["wallet",w.id,w])});S.goals.forEach(function(g){o.push(["goal",g.id,g])});S.loans.forEach(function(l){o.push(["loan",l.id,l])});o.push(["cfg","cfg",cfgData()]);return o}
+function touch(){var now=Date.now(),seen={};
+  recs().forEach(function(r){var id=r[1],h=JSON.stringify(r[2]);seen[id]=1;var m=S._m[id];if(!m||m.h!==h){S._m[id]={h:h,u:now,k:r[0]};delete S._del[id]}});
+  Object.keys(S._m).forEach(function(id){if(!seen[id]){S._del[id]={k:S._m[id].k,u:now};delete S._m[id]}})}
+function pristine(){return !S.tx.length&&!S.goals.length&&!S.loans.length&&!S.budget.total&&JSON.stringify(S.wallets)===JSON.stringify(fresh().wallets)&&S.partners[0]==="Partner 1"&&S.partners[1]==="Partner 2"}
+function scfg(){try{return JSON.parse(localStorage.getItem("fin-sync-cfg"))}catch(e){return null}}
+function setscfg(c){if(c)localStorage.setItem("fin-sync-cfg",JSON.stringify(c));else localStorage.removeItem("fin-sync-cfg")}
+function setStatus(st){var e=document.getElementById("syncst");if(e)e.textContent=({ok:"☁️ Synced",busy:"☁️ Syncing…",err:"⚠️ Sync problem",offline:"☁️ Offline"})[st]||""}
+function schedSync(){if(!scfg())return;clearTimeout(sync.t);sync.t=setTimeout(doSync,1500)}
+function refreshTok(){var c=scfg();return fetch(c.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:c.key,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:c.refresh})}).then(function(r){if(!r.ok)throw new Error("Login expired - connect again in Settings");return r.json()}).then(function(j){c.access=j.access_token;c.refresh=j.refresh_token;setscfg(c)})}
+function api(path,method,body,extra,retried){var c=scfg();var hd={apikey:c.key,Authorization:"Bearer "+c.access,"Content-Type":"application/json"};for(var k in (extra||{}))hd[k]=extra[k];
+  return fetch(c.url+path,{method:method||"GET",headers:hd,body:body?JSON.stringify(body):undefined}).then(function(r){
+    if(r.status===401&&!retried)return refreshTok().then(function(){return api(path,method,body,extra,true)});
+    if(!r.ok)return r.text().then(function(t){throw new Error("Server "+r.status+": "+t.slice(0,140))});
+    return r.text().then(function(t){return t?JSON.parse(t):null})})}
+function pullAll(){var out=[],off=0;function page(){return api("/rest/v1/fin_records?select=*&order=id&limit=1000&offset="+off).then(function(rows){rows=rows||[];out=out.concat(rows);if(rows.length===1000){off+=1000;return page()}return out})}return page()}
+function applyRemote(r){
+  if(r.deleted){S.tx=S.tx.filter(function(x){return x.id!==r.id});S.wallets=S.wallets.filter(function(x){return x.id!==r.id});S.goals=S.goals.filter(function(x){return x.id!==r.id});S.loans=S.loans.filter(function(x){return x.id!==r.id});delete S._m[r.id];S._del[r.id]={k:r.kind,u:r.u};return}
+  var d=r.data;
+  if(r.kind==="cfg"){if(d&&d.partners)S.partners=d.partners;if(d&&d.budget)S.budget=d.budget}
+  else{var arr={tx:S.tx,wallet:S.wallets,goal:S.goals,loan:S.loans}[r.kind];if(!arr)return;var i=-1;arr.forEach(function(x,k){if(x.id===r.id)i=k});if(i>-1)arr[i]=d;else arr.push(d)}
+  S._m[r.id]={h:JSON.stringify(r.kind==="cfg"?cfgData():d),u:r.u,k:r.kind};delete S._del[r.id]}
+function doSync(){
+  if(!scfg()||sync.busy)return Promise.resolve();
+  if(!navigator.onLine){setStatus("offline");return Promise.resolve()}
+  sync.busy=true;setStatus("busy");
+  return pullAll().then(function(rows){
+    var rm={};rows.forEach(function(r){rm[r.id]=r});
+    if(rows.length&&pristine()){S.wallets=[];S._m={cfg:{h:JSON.stringify(cfgData()),u:0,k:"cfg"}};S._del={}}
+    touch();
+    var changed=false;
+    rows.forEach(function(r){var lm=S._m[r.id],ld=S._del[r.id];var lu=lm?lm.u:(ld?ld.u:0);if(r.u>lu){applyRemote(r);changed=true}});
+    var map={};recs().forEach(function(r){map[r[1]]=r});
+    var up=[];
+    Object.keys(S._m).forEach(function(id){var m=S._m[id];if(!rm[id]||m.u>rm[id].u){up.push({id:id,kind:m.k,data:map[id]?map[id][2]:null,u:m.u,deleted:false})}});
+    Object.keys(S._del).forEach(function(id){var d=S._del[id];if(!rm[id]||d.u>rm[id].u){up.push({id:id,kind:d.k,data:null,u:d.u,deleted:true})}});
+    var chain=Promise.resolve();
+    for(var i=0;i<up.length;i+=300){(function(chunk){chain=chain.then(function(){return api("/rest/v1/fin_records?on_conflict=id","POST",chunk,{Prefer:"resolution=merge-duplicates,return=minimal"})})})(up.slice(i,i+300))}
+    return chain.then(function(){return changed})
+  }).then(function(changed){
+    save(true);sync.busy=false;sync.err="";setStatus("ok");if(changed)render()
+  }).catch(function(e){sync.busy=false;sync.err=e.message||String(e);setStatus("err")})}
+function syncCard(){var c=scfg();
+  if(c)return '<div class="card"><h3>☁️ Cloud sync is ON</h3><p class="sub">Logged in as '+esc(c.user||c.email)+'. Entries on one phone appear on the other phone automatically.'+(sync.err?'<br><b style="color:var(--red)">'+esc(sync.err)+'</b>':'')+'</p><button class="btn sm" onclick="doSync().then(function(){openSettings();toast(sync.err?\'Sync problem\':\'Synced\')})">Sync now</button> <button class="btn sm sec" onclick="disconnectSync()">Disconnect</button></div>';
+  if(SUPA_URL&&SUPA_KEY)return '<div class="card"><h3>☁️ Cloud sync (both phones)</h3><p class="sub">Login with the family username and password.</p><label>Username</label><input class="f" id="y_user" autocapitalize="none"><label>Password</label><input class="f" id="y_pass2" type="password"><button class="btn" onclick="loginFromSettings()">Login</button></div>';
+  return '<div class="card"><h3>☁️ Cloud sync (both phones)</h3><p class="sub">Enter the details from your Supabase project. Use the same details on both phones.</p><label>Project URL</label><input class="f" id="y_url" placeholder="https://xxxx.supabase.co" autocapitalize="none"><label>Anon public key</label><input class="f" id="y_key" placeholder="eyJ... or sb_publishable_..." autocapitalize="none"><label>Family login email</label><input class="f" id="y_email" type="email" autocapitalize="none"><label>Family login password</label><input class="f" id="y_pass" type="password"><button class="btn" onclick="connectSync()">Connect</button></div>'}
+function connectSync(){
+  var url=document.getElementById("y_url").value.trim().replace(/\/+$/,""),key=document.getElementById("y_key").value.trim(),email=document.getElementById("y_email").value.trim(),pass=document.getElementById("y_pass").value;
+  if(!/^https:\/\/.+/.test(url)||!key||!email||!pass){toast("Fill all four fields");return}
+  toast("Connecting…");
+  fetch(url+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify({email:email,password:pass})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error_description||j.msg||"Login failed");return j})})
+  .then(function(j){setscfg({url:url,key:key,email:email,access:j.access_token,refresh:j.refresh_token});closeSheet();toast("Connected");return doSync()})
+  .then(function(){if(sync.err)alert("Connected, but sync failed:\n"+sync.err)})
+  .catch(function(e){alert("Could not connect: "+e.message+"\nCheck URL, key, email and password.")})}
+function loginFromSettings(){var u=document.getElementById("y_user").value,p=document.getElementById("y_pass2").value;if(!u.trim()||!p){toast("Enter username and password");return}
+  doLogin(u,p).then(function(){closeSheet();toast("Logged in");return doSync()}).catch(function(e){alert(e.message)})}
+function disconnectSync(){if(!confirm("Disconnect cloud sync on this phone? Data stays on the phone."))return;setscfg(null);setStatus("off");closeSheet();toast("Disconnected")}
+setInterval(function(){if(!document.hidden)doSync()},30000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)doSync()});
+window.addEventListener("online",function(){doSync()});
 
 /* ---------- lock ---------- */
 function lockScreen(){
@@ -358,6 +445,7 @@ function lockScreen(){
   setTimeout(function(){i.focus()},100)}
 
 render();
+if(scfg())doSync();else if(SUPA_URL&&SUPA_KEY)loginScreen();
 if(S.pin)lockScreen();
 </script>
 </body>
