@@ -409,7 +409,15 @@ function saveNames(){var a=document.getElementById("s_p1").value.trim(),b=docume
 function setPin(){var p=document.getElementById("s_pin").value;if(!/^\d{4}$/.test(p)){toast("PIN must be 4 digits");return}S.pin=p;save();closeSheet();toast("PIN set")}
 function download(name,text,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
 function exportJSON(){download("fin-backup-"+todayStr()+".json",JSON.stringify(S,null,1),"application/json")}
-function importJSON(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(!d.wallets||!d.tx)throw 0;if(!confirm("Replace current data with this backup?"))return;S=d;var fr=fresh();for(var k in fr)if(S[k]==null)S[k]=fr[k];S._m={};S._del={};save();closeSheet();render();toast("Backup restored")}catch(e){alert("This file is not a valid FIN backup.")}};r.readAsText(f)}
+function importJSON(inp){var f=inp.files[0];if(!f)return;var r=new FileReader();
+  r.onerror=function(){alert("Could not read the file '"+f.name+"'. If it shows a cloud icon in Files, open it once so it downloads, then try again.")};
+  r.onload=function(){var txt=String(r.result||"").replace(/^\uFEFF/,"");var d;
+    try{d=JSON.parse(txt)}catch(e){alert("Not a valid FIN backup.\nFile: "+f.name+"\nSize: "+f.size+" bytes\nStarts with: "+txt.slice(0,40));return}
+    if(!d||!d.wallets||!d.tx){alert("This JSON is not a FIN backup.\nFile: "+f.name+"\nContains: "+Object.keys(d||{}).slice(0,8).join(", "));return}
+    if(!confirm("Replace current data with this backup?"))return;
+    try{S=d;var fr=fresh();for(var k in fr)if(S[k]==null)S[k]=fr[k];S._m={};S._del={};save();closeSheet();render();toast("Backup restored")}
+    catch(e){alert("Restore problem: "+(e&&e.message||e))}};
+  r.readAsText(f)}
 function exportCSV(){var rows=[["Date","Type","Category","Description","Amount","Wallet","To wallet","Person","Note"]];
   monthTx(month).sort(function(a,b){return a.date.localeCompare(b.date)}).forEach(function(t){rows.push([t.date,t.kind,t.category,t.title,t.amount,wname(t.wallet),t.to?wname(t.to):"",t.by||"",t.note||""])});
   var csv=rows.map(function(r){return r.map(function(c){c=String(c==null?"":c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(",")}).join("\n");
