@@ -212,6 +212,8 @@ function vPlan(){
   h+='</div>';
   h+='<div class="card"><div class="ch"><h3>Loans</h3><button class="btn sm" onclick="loanForm()">+ Loan</button></div>';
   if(!S.loans.length)h+='<p class="sub">Track loans and how much is left to pay.</p>';
+  if(S.loans.length){var lt=0,lp=0;S.loans.forEach(function(l){lt+=l.total;lp+=Math.min(l.paid,l.total)});var pp=pct(lp,lt);
+    h+='<div style="margin:12px 0 4px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,.3)"><div class="row2"><span class="mini">Total loan</span><b>'+inr(lt)+'</b></div><div class="row2" style="margin-top:6px"><span class="mini">Balance to pay</span><b style="font-size:20px">'+inr(lt-lp)+'</b></div><div class="bar" style="margin:8px 0 0"><i style="width:'+pp+'%"></i></div><div class="meta"><span>Paid '+inr(lp)+'</span><span>'+pp+'%</span></div></div>'}
   S.loans.forEach(function(l){var left=Math.max(0,l.total-l.paid),p=pct(l.paid,l.total);h+='<div style="margin:14px 0" onclick="loanForm(\''+l.id+'\')"><div class="row2"><b>'+esc(l.name)+'</b><span class="mini">'+(l.emi?"EMI "+inr(l.emi):"")+'</span></div><div class="bar" style="margin:6px 0"><i style="width:'+p+'%"></i></div><div class="row2"><span class="mini">Paid '+inr(l.paid)+' · Left <b>'+inr(left)+'</b></span><button class="btn sm sec" onclick="event.stopPropagation();contribForm(\''+l.id+'\',\'loan\')">+ Payment</button></div></div>'});
   h+='</div>';
   return h}
