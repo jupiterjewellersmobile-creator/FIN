@@ -215,9 +215,9 @@ function vPlan(){
   h+='</div>';
   h+='<div class="card"><div class="ch"><h3>Loans</h3><button class="btn sm" onclick="loanForm()">+ Loan</button></div>';
   if(!S.loans.length)h+='<p class="sub">Track loans and how much is left to pay.</p>';
-  if(S.loans.length){var lt=0,lp=0;S.loans.forEach(function(l){lt+=l.total;lp+=Math.min(l.paid,l.total)});var pp=pct(lp,lt);
+  if(S.loans.length){h+='<button class="btn sec" style="margin-top:10px" onclick="shareWA()">🟢 Share on WhatsApp</button>';var lt=0,lp=0;S.loans.forEach(function(l){lt+=l.total;lp+=Math.min(l.paid,l.total)});var pp=pct(lp,lt);
     h+='<div style="margin:12px 0 4px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,.3)"><div class="row2"><span class="mini">Total loan</span><b>'+inr(lt)+'</b></div><div class="row2" style="margin-top:6px"><span class="mini">Balance to pay</span><b style="font-size:20px">'+inr(lt-lp)+'</b></div><div class="bar" style="margin:8px 0 0"><i style="width:'+pp+'%"></i></div><div class="meta"><span>Paid '+inr(lp)+'</span><span>'+pp+'%</span></div></div>'}
-  S.loans.forEach(function(l){var left=Math.max(0,l.total-l.paid),p=pct(l.paid,l.total);h+='<div style="margin:14px 0" onclick="loanForm(\''+l.id+'\')"><div class="row2"><b>'+esc(l.name)+'</b><span class="mini">'+(l.emi?"EMI "+inr(l.emi):"")+'</span></div><div class="bar" style="margin:6px 0"><i style="width:'+p+'%"></i></div><div class="row2"><span class="mini">Paid '+inr(l.paid)+' · Left <b>'+inr(left)+'</b></span><button class="btn sm sec" onclick="event.stopPropagation();contribForm(\''+l.id+'\',\'loan\')">+ Payment</button></div>'+(left<=0?'<div class="mini">✅ Loan closed</div>':l.emi>0?'<div class="mini">⏳ '+Math.ceil(left/l.emi)+' month(s) left at this EMI</div>':'<div class="mini">Add EMI to see months left</div>')+'</div>'});
+  loanOrder().forEach(function(l,i){var left=Math.max(0,l.total-l.paid),p=pct(l.paid,l.total);h+='<div style="margin:12px 0;padding:14px;border:1.5px solid rgba(128,128,128,.35);border-radius:16px;background:rgba(128,128,128,.06)" onclick="loanForm(\''+l.id+'\')"><div class="row2"><b>'+(left>0?'<span style="display:inline-block;background:#111;color:#e8c670;border-radius:8px;padding:2px 8px;margin-right:8px;font-size:13px">'+ord(i+1)+'</span>':'')+esc(l.name)+'</b><span class="mini">'+(l.emi?"EMI "+inr(l.emi):"")+'</span></div><div class="bar" style="margin:6px 0"><i style="width:'+p+'%"></i></div><div class="row2"><span class="mini">Paid '+inr(l.paid)+' · Left <b>'+inr(left)+'</b></span><button class="btn sm sec" onclick="event.stopPropagation();contribForm(\''+l.id+'\',\'loan\')">+ Payment</button></div>'+(left<=0?'<div class="mini">✅ Loan closed</div>':l.emi>0?'<div class="mini">⏳ '+Math.ceil(left/l.emi)+' month(s) left at this EMI</div>':'<div class="mini">Add EMI to see months left</div>')+'</div>'});
   h+='</div>';
   return h}
 
@@ -245,8 +245,18 @@ function vReports(){
   var pk=Object.keys(pp);
   if(pk.length){h+='<div class="card"><h3>Spending by person</h3><p class="sub">Who paid this month</p>'+pk.map(function(k){return '<div class="row2" style="padding:8px 0;border-top:1px solid var(--line)"><span>'+esc(k)+'</span><b>'+inr(pp[k])+'</b></div>'}).join("")+'</div>'}
   h+='<button class="btn" style="margin-bottom:10px" onclick="exportPDF()">📄 PDF report</button>';
+  h+='<button class="btn sec" style="margin-bottom:10px" onclick="shareWA()">🟢 Share on WhatsApp</button>';
   h+='<button class="btn sec" onclick="exportCSV()">⬇️ Download this month as CSV</button>';
   return h}
+
+/* ---------- order + WhatsApp ---------- */
+function ord(n){return n+(n===1?"st":n===2?"nd":n===3?"rd":"th")}
+function loanOrder(){return S.loans.slice().sort(function(a,b){var x=Math.max(0,a.total-a.paid),y=Math.max(0,b.total-b.paid);return (x<=0)-(y<=0)||(a.pr||99)-(b.pr||99)||x-y})}
+function shareWA(){var s=sums(month),t=["*FIN - "+monthName(month)+"*","Income: "+inr(s.inc),"Expenses: "+inr(s.exp),"Saved: "+inr(s.inc-s.exp)],bal=0,n=0;
+  if(S.loans.length){t.push("","*Loans (finish in this order)*");loanOrder().forEach(function(l){var left=Math.max(0,l.total-l.paid);bal+=left;if(left>0)t.push(ord(++n)+" "+l.name+": "+inr(left)+" left")});t.push("Total balance: "+inr(bal))}
+  var d=S.debts.filter(function(x){return !x.done});
+  if(d.length){t.push("","*Debts*");d.forEach(function(x){t.push((x.type==="give"?"To pay ":"To receive ")+x.name+": "+inr(x.amount))})}
+  location.href="https://wa.me/?text="+encodeURIComponent(t.join("\n"))}
 
 /* ---------- debts ---------- */
 function debtCard(){
@@ -255,7 +265,7 @@ function debtCard(){
   if(!S.debts.length)return h+'<p class="sub">Money you have to pay others, and money others owe you.</p></div>';
   h+='<div class="row2"><span class="mini">To pay</span><b style="color:var(--red)">'+inr(give)+'</b></div><div class="row2" style="margin-top:6px"><span class="mini">To receive</span><b>'+inr(get)+'</b></div>';
   S.debts.slice().sort(function(a,b){return (a.done?1:0)-(b.done?1:0)}).forEach(function(d){
-    h+='<div class="tx"><div class="t" onclick="debtForm(\''+d.id+'\')"><b>'+esc(d.name)+'</b><small>'+(d.type==="give"?"To pay":"To receive")+(d.note?" · "+esc(d.note):"")+(d.done?" · ✅ Settled":"")+'</small></div><div style="text-align:right"><div class="mini" style="margin-bottom:5px"><b>'+inr(d.amount)+'</b></div><button class="btn sm sec" onclick="debtDone(\''+d.id+'\')">'+(d.done?"Undo":"Settled")+'</button></div></div>'});
+    h+='<div class="tx" style="margin:12px 0;padding:14px;border:1.5px solid rgba(128,128,128,.35);border-radius:16px;background:rgba(128,128,128,.06)"><div class="t" onclick="debtForm(\''+d.id+'\')"><b>'+esc(d.name)+'</b><small>'+(d.type==="give"?"To pay":"To receive")+(d.note?" · "+esc(d.note):"")+(d.done?" · ✅ Settled":"")+'</small></div><div style="text-align:right"><div class="mini" style="margin-bottom:5px"><b>'+inr(d.amount)+'</b></div><button class="btn sm sec" onclick="debtDone(\''+d.id+'\')">'+(d.done?"Undo":"Settled")+'</button></div></div>'});
   return h+'</div>'}
 function debtForm(id){
   var d=id?S.debts.filter(function(x){return x.id===id})[0]:{type:"give",name:"",amount:"",note:""};
@@ -378,11 +388,11 @@ function delGoal(id){if(!confirm("Delete this goal?"))return;S.goals=S.goals.fil
 
 function loanForm(id){
   var l=id?S.loans.filter(function(x){return x.id===id})[0]:{name:"",total:"",paid:0,emi:""};
-  var h='<h2>'+(id?"Edit":"New")+' loan</h2><label>Loan name</label><input class="f" id="l_name" placeholder="e.g. Home loan" value="'+esc(l.name)+'"><label>Total amount to repay (₹)</label><input class="f" id="l_total" type="number" inputmode="decimal" value="'+l.total+'"><div class="two"><div><label>Paid so far (₹)</label><input class="f" id="l_paid" type="number" inputmode="decimal" value="'+l.paid+'"></div><div><label>Monthly EMI (₹)</label><input class="f" id="l_emi" type="number" inputmode="decimal" value="'+(l.emi||"")+'"></div></div><button class="btn" onclick="saveLoan(\''+(id||"")+'\')">Save</button>';
+  var h='<h2>'+(id?"Edit":"New")+' loan</h2><label>Loan name</label><input class="f" id="l_name" placeholder="e.g. Home loan" value="'+esc(l.name)+'"><label>Total amount to repay (₹)</label><input class="f" id="l_total" type="number" inputmode="decimal" value="'+l.total+'"><div class="two"><div><label>Paid so far (₹)</label><input class="f" id="l_paid" type="number" inputmode="decimal" value="'+l.paid+'"></div><div><label>Monthly EMI (₹)</label><input class="f" id="l_emi" type="number" inputmode="decimal" value="'+(l.emi||"")+'"></div></div><label>Which to finish first?</label><select class="f" id="l_pr"><option value="0">Auto (small balance first)</option>'+[1,2,3,4,5,6,7,8].map(function(n){return '<option value="'+n+'"'+(l.pr===n?" selected":"")+'>'+ord(n)+'</option>'}).join("")+'</select><button class="btn" onclick="saveLoan(\''+(id||"")+'\')">Save</button>';
   if(id)h+='<button class="btn del" onclick="delLoan(\''+id+'\')">Delete loan</button>';sheet(h)}
 function saveLoan(id){var n=document.getElementById("l_name").value.trim(),t=parseFloat(document.getElementById("l_total").value);
   if(!n||!(t>0)){toast("Enter name and total");return}
-  var r={id:id||uid(),name:n,total:t,paid:parseFloat(document.getElementById("l_paid").value)||0,emi:parseFloat(document.getElementById("l_emi").value)||0};
+  var r={id:id||uid(),name:n,total:t,paid:parseFloat(document.getElementById("l_paid").value)||0,emi:parseFloat(document.getElementById("l_emi").value)||0,pr:+document.getElementById("l_pr").value||0};
   if(id)S.loans=S.loans.map(function(x){return x.id===id?r:x});else S.loans.push(r);save();closeSheet();render()}
 function delLoan(id){if(!confirm("Delete this loan?"))return;S.loans=S.loans.filter(function(x){return x.id!==id});save();closeSheet();render()}
 
