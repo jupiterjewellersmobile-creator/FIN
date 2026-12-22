@@ -154,7 +154,8 @@ function render(){
     if(n[0]==="add")return '<button class="plus" onclick="txForm()" aria-label="Add">+</button>';
     return '<button class="'+(tab===n[0]?"on":"")+'" onclick="go(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>'}).join("");
   var v={home:vHome,tx:vTx,wallets:vWallets,plan:vPlan,reports:vReports}[tab]||vHome;
-  document.getElementById("main").innerHTML=v();
+  var back=(tab==="tx"||tab==="wallets"||tab==="plan")?'<div style="margin-bottom:10px"><button class="btn sm sec" onclick="go(\'home\')">← Home</button></div>':"";
+  document.getElementById("main").innerHTML=back+v();
 }
 
 function txRow(t){
@@ -168,6 +169,8 @@ function vHome(){
   h+='<div class="hero"><div class="lbl">TOTAL BALANCE · ALL WALLETS</div><div class="big">'+inr(bal)+'</div><div class="row"><div><small>Income</small><b>'+inr(s.inc)+'</b></div><div><small>Expenses</small><b>'+inr(s.exp)+'</b></div><div><small>Saved</small><b>'+inr(s.inc-s.exp)+'</b></div></div></div>';
   if(b>0){var p=pct(s.exp,b);h+='<div class="card"><div class="ch"><h3>Monthly budget</h3><span class="link" onclick="go(\'plan\')">Edit</span></div><div class="'+barCls(p)+'"><i style="width:'+p+'%"></i></div><div class="meta"><span>'+inr(s.exp)+' spent of '+inr(b)+'</span><span>'+(s.exp>b?inr(s.exp-b)+" over":inr(b-s.exp)+" left")+'</span></div></div>'}
   else h+='<div class="card"><div class="ch"><h3>Monthly budget</h3></div><p class="sub">Set a monthly spending limit to track it here.</p><button class="btn sm" onclick="go(\'plan\')">Set budget</button></div>';
+  var due=0,dn=0;fxList(month).forEach(function(f){if(!fxPaidTx(f,month)){due+=f.amount;dn++}});
+  if(dn)h+='<div class="card"><div class="mini">TO PAY IN '+monthName(month).toUpperCase()+'</div><div style="font-size:30px;font-weight:700">'+inr(due)+'</div><div class="mini">'+dn+' fixed expense(s) not paid</div></div>';
   h+=fxCard(false);
   h+='<div class="ch"><h3>Wallets</h3><span class="link" onclick="go(\'wallets\')">Manage</span></div><div class="chips">'+S.wallets.map(function(w){return '<div class="chip"><small>'+WICON[w.type]+' '+esc(w.name)+'</small><b>'+inr(walletBal(w))+'</b></div>'}).join("")+'</div><div style="height:12px"></div>';
   var rec=S.tx.slice().sort(function(a,b){return b.date.localeCompare(a.date)||b.id.localeCompare(a.id)}).slice(0,6);
@@ -214,7 +217,7 @@ function vPlan(){
   if(!S.loans.length)h+='<p class="sub">Track loans and how much is left to pay.</p>';
   if(S.loans.length){var lt=0,lp=0;S.loans.forEach(function(l){lt+=l.total;lp+=Math.min(l.paid,l.total)});var pp=pct(lp,lt);
     h+='<div style="margin:12px 0 4px;padding-bottom:14px;border-bottom:1px solid rgba(128,128,128,.3)"><div class="row2"><span class="mini">Total loan</span><b>'+inr(lt)+'</b></div><div class="row2" style="margin-top:6px"><span class="mini">Balance to pay</span><b style="font-size:20px">'+inr(lt-lp)+'</b></div><div class="bar" style="margin:8px 0 0"><i style="width:'+pp+'%"></i></div><div class="meta"><span>Paid '+inr(lp)+'</span><span>'+pp+'%</span></div></div>'}
-  S.loans.forEach(function(l){var left=Math.max(0,l.total-l.paid),p=pct(l.paid,l.total);h+='<div style="margin:14px 0" onclick="loanForm(\''+l.id+'\')"><div class="row2"><b>'+esc(l.name)+'</b><span class="mini">'+(l.emi?"EMI "+inr(l.emi):"")+'</span></div><div class="bar" style="margin:6px 0"><i style="width:'+p+'%"></i></div><div class="row2"><span class="mini">Paid '+inr(l.paid)+' · Left <b>'+inr(left)+'</b></span><button class="btn sm sec" onclick="event.stopPropagation();contribForm(\''+l.id+'\',\'loan\')">+ Payment</button></div></div>'});
+  S.loans.forEach(function(l){var left=Math.max(0,l.total-l.paid),p=pct(l.paid,l.total);h+='<div style="margin:14px 0" onclick="loanForm(\''+l.id+'\')"><div class="row2"><b>'+esc(l.name)+'</b><span class="mini">'+(l.emi?"EMI "+inr(l.emi):"")+'</span></div><div class="bar" style="margin:6px 0"><i style="width:'+p+'%"></i></div><div class="row2"><span class="mini">Paid '+inr(l.paid)+' · Left <b>'+inr(left)+'</b></span><button class="btn sm sec" onclick="event.stopPropagation();contribForm(\''+l.id+'\',\'loan\')">+ Payment</button></div>'+(left<=0?'<div class="mini">✅ Loan closed</div>':l.emi>0?'<div class="mini">⏳ '+Math.ceil(left/l.emi)+' month(s) left at this EMI</div>':'<div class="mini">Add EMI to see months left</div>')+'</div>'});
   h+='</div>';
   return h}
 
@@ -241,8 +244,44 @@ function vReports(){
   var pp={};monthTx(month).forEach(function(t){if(t.kind==="expense"){pp[t.by||"-"]=(pp[t.by||"-"]||0)+t.amount}});
   var pk=Object.keys(pp);
   if(pk.length){h+='<div class="card"><h3>Spending by person</h3><p class="sub">Who paid this month</p>'+pk.map(function(k){return '<div class="row2" style="padding:8px 0;border-top:1px solid var(--line)"><span>'+esc(k)+'</span><b>'+inr(pp[k])+'</b></div>'}).join("")+'</div>'}
+  h+='<button class="btn" style="margin-bottom:10px" onclick="exportPDF()">📄 PDF report</button>';
   h+='<button class="btn sec" onclick="exportCSV()">⬇️ Download this month as CSV</button>';
   return h}
+
+/* ---------- PDF ---------- */
+function exportPDF(){
+  var W=1240,H=1754,M=90,pages=[],c,x,y;
+  function np(){if(c)pages.push(c.toDataURL("image/jpeg",0.92));c=document.createElement("canvas");c.width=W;c.height=H;x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#111";y=M+30}
+  function line(a,b,size,bold){size=size||28;if(y+size>H-M)np();x.font=(bold?"bold ":"")+size+"px sans-serif";x.textAlign="right";var bw=b?x.measureText(b).width+30:0;if(b)x.fillText(b,W-M,y);x.textAlign="left";x.fillText(a,M,y,W-2*M-bw);y+=size*1.7}
+  function head(t){if(y+150>H-M)np();y+=30;line(t,"",34,true);x.fillRect(M,y-38,W-2*M,2)}
+  var s=sums(month),cs=catSpend(month);
+  np();
+  line("FIN - Monthly Report","",48,true);line(monthName(month),"",30);
+  head("Summary");line("Income",inr(s.inc));line("Expenses",inr(s.exp));line("Saved",inr(s.inc-s.exp),30,true);
+  var cats=Object.keys(cs).sort(function(a,b){return cs[b]-cs[a]});
+  if(cats.length){head("Expenses by category");cats.forEach(function(k){line(k,inr(cs[k]))})}
+  if(S.loans.length){head("Loans (as of today)");var t=0,l=0;S.loans.forEach(function(o){var left=Math.max(0,o.total-o.paid);t+=o.total;l+=left;line(o.name,"Balance "+inr(left)+" of "+inr(o.total))});line("Total balance to pay",inr(l)+" of "+inr(t),30,true)}
+  var tx=monthTx(month).slice().sort(function(a,b){return a.date.localeCompare(b.date)});
+  if(tx.length){head("Transactions");tx.forEach(function(o){line(fmtShort(o.date)+"  "+(o.title||o.category),(o.kind==="expense"?"- ":o.kind==="income"?"+ ":"Transfer ")+inr(o.amount),24)})}
+  pages.push(c.toDataURL("image/jpeg",0.92));
+  var out=[],len=0,off=[];
+  function put(str){var u=new Uint8Array(str.length);for(var i=0;i<str.length;i++)u[i]=str.charCodeAt(i)&255;out.push(u);len+=u.length}
+  function obj(n,body){off[n]=len;put(n+" 0 obj\n"+body+"\nendobj\n")}
+  put("%PDF-1.4\n");
+  obj(1,"<</Type/Catalog/Pages 2 0 R>>");
+  obj(2,"<</Type/Pages/Count "+pages.length+"/Kids["+pages.map(function(_,i){return (3+i*3)+" 0 R"}).join(" ")+"]>>");
+  pages.forEach(function(p,i){var n=3+i*3,img=atob(p.split(",")[1]),cmd="q 595 0 0 842 0 0 cm /I Do Q";
+    obj(n,"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I "+(n+2)+" 0 R>>>>/Contents "+(n+1)+" 0 R>>");
+    obj(n+1,"<</Length "+cmd.length+">>\nstream\n"+cmd+"\nendstream");
+    obj(n+2,"<</Type/XObject/Subtype/Image/Width "+W+"/Height "+H+"/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length "+img.length+">>\nstream\n"+img+"\nendstream")});
+  var xr=len,N=off.length;
+  put("xref\n0 "+N+"\n0000000000 65535 f \n");
+  for(var i=1;i<N;i++)put(("000000000"+off[i]).slice(-10)+" 00000 n \n");
+  put("trailer\n<</Size "+N+"/Root 1 0 R>>\nstartxref\n"+xr+"\n%%EOF");
+  var name="FIN-"+month+".pdf",blob=new Blob(out,{type:"application/pdf"}),file=null;
+  try{file=new File([blob],name,{type:"application/pdf"})}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file]}).catch(function(){});
+  else download(name,blob,"application/pdf")}
 
 /* ---------- forms ---------- */
 var F={};
