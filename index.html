@@ -118,7 +118,7 @@ function shiftMonth(m,d){var p=m.split("-");var dt=new Date(+p[0],+p[1]-1+d,1);r
 function fmtDate(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}
 
 /* ---------- data ---------- */
-function fresh(){return{partners:["Partner 1","Partner 2"],wallets:[{id:"w1",name:"Cash",type:"Cash",opening:0},{id:"w2",name:"Bank account",type:"Bank",opening:0}],tx:[],budget:{total:0,cats:{}},goals:[],loans:[],fixed:[],pin:"",_m:{},_del:{}}}
+function fresh(){return{partners:["Partner 1","Partner 2"],wallets:[{id:"w1",name:"Cash",type:"Cash",opening:0},{id:"w2",name:"Bank account",type:"Bank",opening:0}],tx:[],budget:{total:0,cats:{}},goals:[],loans:[],debts:[],fixed:[],pin:"",_m:{},_del:{}}}
 var S=load();
 function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&d.wallets){var f=fresh();for(var k in f)if(d[k]==null)d[k]=f[k];return d}}catch(e){}return fresh()}
 function save(noSync){touch();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast("Could not save - phone storage full?")}if(!noSync)schedSync()}
@@ -155,7 +155,7 @@ function render(){
     return '<button class="'+(tab===n[0]?"on":"")+'" onclick="go(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>'}).join("");
   var v={home:vHome,tx:vTx,wallets:vWallets,plan:vPlan,reports:vReports}[tab]||vHome;
   var back=(tab==="tx"||tab==="wallets"||tab==="plan")?'<div style="margin-bottom:10px"><button class="btn sm sec" onclick="go(\'home\')">← Home</button></div>':"";
-  document.getElementById("main").innerHTML=back+v();
+  document.getElementById("main").innerHTML=back+v()+(tab==="plan"?debtCard():"");
 }
 
 function txRow(t){
@@ -248,6 +248,26 @@ function vReports(){
   h+='<button class="btn sec" onclick="exportCSV()">⬇️ Download this month as CSV</button>';
   return h}
 
+/* ---------- debts ---------- */
+function debtCard(){
+  var give=0,get=0;S.debts.forEach(function(d){if(!d.done){if(d.type==="give")give+=d.amount;else get+=d.amount}});
+  var h='<div class="card"><div class="ch"><h3>Debts</h3><button class="btn sm" onclick="debtForm()">+ Add</button></div>';
+  if(!S.debts.length)return h+'<p class="sub">Money you have to pay others, and money others owe you.</p></div>';
+  h+='<div class="row2"><span class="mini">To pay</span><b style="color:var(--red)">'+inr(give)+'</b></div><div class="row2" style="margin-top:6px"><span class="mini">To receive</span><b>'+inr(get)+'</b></div>';
+  S.debts.slice().sort(function(a,b){return (a.done?1:0)-(b.done?1:0)}).forEach(function(d){
+    h+='<div class="tx"><div class="t" onclick="debtForm(\''+d.id+'\')"><b>'+esc(d.name)+'</b><small>'+(d.type==="give"?"To pay":"To receive")+(d.note?" · "+esc(d.note):"")+(d.done?" · ✅ Settled":"")+'</small></div><div style="text-align:right"><div class="mini" style="margin-bottom:5px"><b>'+inr(d.amount)+'</b></div><button class="btn sm sec" onclick="debtDone(\''+d.id+'\')">'+(d.done?"Undo":"Settled")+'</button></div></div>'});
+  return h+'</div>'}
+function debtForm(id){
+  var d=id?S.debts.filter(function(x){return x.id===id})[0]:{type:"give",name:"",amount:"",note:""};
+  var h='<h2>'+(id?"Edit":"New")+' debt</h2><label>Type</label><select class="f" id="d_type"><option value="give">I have to pay</option><option value="get"'+(d.type==="get"?" selected":"")+'>I have to receive</option></select><label>Person name</label><input class="f" id="d_name" value="'+esc(d.name)+'"><label>Amount (₹)</label><input class="f" id="d_amt" type="number" inputmode="decimal" value="'+d.amount+'"><label>Note</label><input class="f" id="d_note" value="'+esc(d.note||"")+'"><button class="btn" onclick="saveDebt(\''+(id||"")+'\')">Save</button>';
+  if(id)h+='<button class="btn del" onclick="delDebt(\''+id+'\')">Delete</button>';sheet(h)}
+function saveDebt(id){var g=function(k){return document.getElementById(k).value.trim()},n=g("d_name"),a=parseFloat(g("d_amt"));
+  if(!n||!(a>0)){toast("Enter name and amount");return}
+  var old=S.debts.filter(function(x){return x.id===id})[0],r={id:id||uid(),type:g("d_type"),name:n,amount:a,note:g("d_note"),done:old?old.done:false};
+  if(old)S.debts=S.debts.map(function(x){return x.id===id?r:x});else S.debts.push(r);save();closeSheet();render()}
+function debtDone(id){S.debts.forEach(function(d){if(d.id===id)d.done=!d.done});save();render()}
+function delDebt(id){if(!confirm("Delete this entry?"))return;S.debts=S.debts.filter(function(x){return x.id!==id});save();closeSheet();render()}
+
 /* ---------- PDF ---------- */
 function exportPDF(){
   var W=1240,H=1754,M=90,pages=[],c,x,y;
@@ -261,6 +281,8 @@ function exportPDF(){
   var cats=Object.keys(cs).sort(function(a,b){return cs[b]-cs[a]});
   if(cats.length){head("Expenses by category");cats.forEach(function(k){line(k,inr(cs[k]))})}
   if(S.loans.length){head("Loans (as of today)");var t=0,l=0;S.loans.forEach(function(o){var left=Math.max(0,o.total-o.paid);t+=o.total;l+=left;line(o.name,"Balance "+inr(left)+" of "+inr(o.total))});line("Total balance to pay",inr(l)+" of "+inr(t),30,true)}
+  var od=S.debts.filter(function(d){return !d.done});
+  if(od.length){head("Debts (as of today)");od.forEach(function(d){line((d.type==="give"?"To pay: ":"To receive: ")+d.name,inr(d.amount))})}
   var tx=monthTx(month).slice().sort(function(a,b){return a.date.localeCompare(b.date)});
   if(tx.length){head("Transactions");tx.forEach(function(o){line(fmtShort(o.date)+"  "+(o.title||o.category),(o.kind==="expense"?"- ":o.kind==="income"?"+ ":"Transfer ")+inr(o.amount),24)})}
   pages.push(c.toDataURL("image/jpeg",0.92));
@@ -488,11 +510,11 @@ function loginScreen(){
     e.textContent="Connecting…";
     doLogin(u).then(function(){d.remove();toast("Connected");return doSync()}).catch(function(x){e.textContent=x.message||"Could not connect. Check internet."})}}
 function cfgData(){return{partners:S.partners,budget:S.budget,fixed:S.fixed}}
-function recs(){var o=[];S.tx.forEach(function(t){o.push(["tx",t.id,t])});S.wallets.forEach(function(w){o.push(["wallet",w.id,w])});S.goals.forEach(function(g){o.push(["goal",g.id,g])});S.loans.forEach(function(l){o.push(["loan",l.id,l])});o.push(["cfg","cfg",cfgData()]);return o}
+function recs(){var o=[];S.tx.forEach(function(t){o.push(["tx",t.id,t])});S.wallets.forEach(function(w){o.push(["wallet",w.id,w])});S.goals.forEach(function(g){o.push(["goal",g.id,g])});S.loans.forEach(function(l){o.push(["loan",l.id,l])});S.debts.forEach(function(d){o.push(["debt",d.id,d])});o.push(["cfg","cfg",cfgData()]);return o}
 function touch(){var now=Date.now(),seen={};
   recs().forEach(function(r){var id=r[1],h=JSON.stringify(r[2]);seen[id]=1;var m=S._m[id];if(!m||m.h!==h){S._m[id]={h:h,u:now,k:r[0]};delete S._del[id]}});
   Object.keys(S._m).forEach(function(id){if(!seen[id]){S._del[id]={k:S._m[id].k,u:now};delete S._m[id]}})}
-function pristine(){return !S.tx.length&&!S.fixed.length&&!S.goals.length&&!S.loans.length&&!S.budget.total&&JSON.stringify(S.wallets)===JSON.stringify(fresh().wallets)&&S.partners[0]==="Partner 1"&&S.partners[1]==="Partner 2"}
+function pristine(){return !S.tx.length&&!S.fixed.length&&!S.goals.length&&!S.loans.length&&!S.debts.length&&!S.budget.total&&JSON.stringify(S.wallets)===JSON.stringify(fresh().wallets)&&S.partners[0]==="Partner 1"&&S.partners[1]==="Partner 2"}
 function scfg(){try{var c=JSON.parse(localStorage.getItem("fin-sync-cfg"));return c&&c.code?c:null}catch(e){return null}}
 function setscfg(c){if(c)localStorage.setItem("fin-sync-cfg",JSON.stringify(c));else localStorage.removeItem("fin-sync-cfg")}
 function setStatus(st){var e=document.getElementById("syncst");if(e)e.textContent=({ok:"☁️ Synced",busy:"☁️ Syncing…",err:"⚠️ Sync problem",offline:"☁️ Offline"})[st]||""}
@@ -504,10 +526,10 @@ function api(path,method,body,extra){var c=scfg();var hd={apikey:c.key,"x-sync-c
     return r.text().then(function(t){return t?JSON.parse(t):null})})}
 function pullAll(){var out=[],off=0;function page(){return api("/rest/v1/fin_records?select=*&id=like."+scfg().code+"~*&order=id&limit=1000&offset="+off).then(function(rows){rows=(rows||[]).map(function(r){r.id=r.id.slice(33);return r});out=out.concat(rows);if(rows.length===1000){off+=1000;return page()}return out})}return page()}
 function applyRemote(r){
-  if(r.deleted){S.tx=S.tx.filter(function(x){return x.id!==r.id});S.wallets=S.wallets.filter(function(x){return x.id!==r.id});S.goals=S.goals.filter(function(x){return x.id!==r.id});S.loans=S.loans.filter(function(x){return x.id!==r.id});delete S._m[r.id];S._del[r.id]={k:r.kind,u:r.u};return}
+  if(r.deleted){S.tx=S.tx.filter(function(x){return x.id!==r.id});S.wallets=S.wallets.filter(function(x){return x.id!==r.id});S.goals=S.goals.filter(function(x){return x.id!==r.id});S.loans=S.loans.filter(function(x){return x.id!==r.id});S.debts=S.debts.filter(function(x){return x.id!==r.id});delete S._m[r.id];S._del[r.id]={k:r.kind,u:r.u};return}
   var d=r.data;
   if(r.kind==="cfg"){if(d&&d.partners)S.partners=d.partners;if(d&&d.budget)S.budget=d.budget;if(d&&d.fixed)S.fixed=d.fixed}
-  else{var arr={tx:S.tx,wallet:S.wallets,goal:S.goals,loan:S.loans}[r.kind];if(!arr)return;var i=-1;arr.forEach(function(x,k){if(x.id===r.id)i=k});if(i>-1)arr[i]=d;else arr.push(d)}
+  else{var arr={tx:S.tx,wallet:S.wallets,goal:S.goals,loan:S.loans,debt:S.debts}[r.kind];if(!arr)return;var i=-1;arr.forEach(function(x,k){if(x.id===r.id)i=k});if(i>-1)arr[i]=d;else arr.push(d)}
   S._m[r.id]={h:JSON.stringify(r.kind==="cfg"?cfgData():d),u:r.u,k:r.kind};delete S._del[r.id]}
 function doSync(){
   if(!scfg()||sync.busy)return Promise.resolve();
