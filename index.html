@@ -244,6 +244,7 @@ function vReports(){
   var pp={};monthTx(month).forEach(function(t){if(t.kind==="expense"){pp[t.by||"-"]=(pp[t.by||"-"]||0)+t.amount}});
   var pk=Object.keys(pp);
   if(pk.length){h+='<div class="card"><h3>Spending by person</h3><p class="sub">Who paid this month</p>'+pk.map(function(k){return '<div class="row2" style="padding:8px 0;border-top:1px solid var(--line)"><span>'+esc(k)+'</span><b>'+inr(pp[k])+'</b></div>'}).join("")+'</div>'}
+  h+=expCard();
   h+='<button class="btn" style="margin-bottom:10px" onclick="exportPDF()">📄 PDF report</button>';
   h+='<button class="btn sec" style="margin-bottom:10px" onclick="shareWA()">🟢 Share on WhatsApp</button>';
   h+='<button class="btn sec" onclick="exportCSV()">⬇️ Download this month as CSV</button>';
@@ -256,6 +257,21 @@ function shareWA(){var s=sums(month),t=["*FIN - "+monthName(month)+"*","Income: 
   if(S.loans.length){t.push("","*Loans (finish in this order)*");loanOrder().forEach(function(l){var left=Math.max(0,l.total-l.paid);bal+=left;if(left>0)t.push(ord(++n)+" "+l.name+": "+inr(left)+" left")});t.push("Total balance: "+inr(bal))}
   var d=S.debts.filter(function(x){return !x.done});
   if(d.length){t.push("","*Debts*");d.forEach(function(x){t.push((x.type==="give"?"To pay ":"To receive ")+x.name+": "+inr(x.amount))})}
+  location.href="https://wa.me/?text="+encodeURIComponent(t.join("\n"))}
+
+/* ---------- month expenses ---------- */
+function expSplit(){var fx=[];fxList(month).forEach(function(f){var t=fxPaidTx(f,month);if(t)fx.push(t)});
+  var o={fixed:[],loan:[],extra:[]};monthTx(month).filter(function(t){return t.kind==="expense"}).sort(function(a,b){return a.date.localeCompare(b.date)}).forEach(function(t){
+    o[fx.indexOf(t)>-1?"fixed":t.category==="Loan EMI"?"loan":"extra"].push(t)});return o}
+function total(a){return a.reduce(function(n,t){return n+t.amount},0)}
+function expCard(){var o=expSplit();
+  var h='<div class="card"><h3>'+monthName(month)+' expenses</h3>';
+  [["Fixed",o.fixed],["Loan payments",o.loan],["Extra",o.extra]].forEach(function(g){h+='<div class="row2" style="margin-top:8px"><span class="mini">'+g[0]+'</span><b>'+inr(total(g[1]))+'</b></div>'});
+  o.extra.forEach(function(t){h+='<div class="row2" style="margin-top:6px"><span class="mini">• '+fmtShort(t.date)+' '+esc(t.title||t.category)+'</span><span class="mini">'+inr(t.amount)+'</span></div>'});
+  return h+'<button class="btn sec" style="margin-top:12px" onclick="shareExp()">🟢 Share expenses on WhatsApp</button></div>'}
+function shareExp(){var o=expSplit(),t=["*FIN - "+monthName(month)+" expenses*"],all=0;
+  [["Fixed",o.fixed],["Loan payments",o.loan],["Extra",o.extra]].forEach(function(g){all+=total(g[1]);if(!g[1].length)return;t.push("","*"+g[0]+": "+inr(total(g[1]))+"*");g[1].forEach(function(x){t.push(fmtShort(x.date)+" "+(x.title||x.category)+" - "+inr(x.amount))})});
+  t.push("","*Total: "+inr(all)+"*");
   location.href="https://wa.me/?text="+encodeURIComponent(t.join("\n"))}
 
 /* ---------- debts ---------- */
